@@ -1,0 +1,51 @@
+name: Build FFmpeg (win64 gpl 9.1)
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - '.github/workflows/build-win64-gpl-9.1.yml'
+      - 'scripts.d/**'
+  workflow_dispatch:
+
+env:
+  DOCKER_BUILDKIT: 1
+
+jobs:
+  build:
+    name: Build win64 gpl 9.1
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Free Disk-Space
+        run: ./util/free_disk_space.sh
+      - name: Install buildx
+        uses: docker/setup-buildx-action@v4
+        with:
+          buildkitd-config: .github/buildkit.toml
+          driver: docker
+      - name: Get download cache key
+        id: dl_cache
+        run: |
+          echo "dltagname=$(./util/get_dl_cache_tag.sh)" >> $GITHUB_OUTPUT
+      - name: Cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .cache/downloads
+          key: download-cache-${{ steps.dl_cache.outputs.dltagname }}
+          restore-keys: |
+            download-cache-
+      - name: Build Image
+        run: ./makeimage.sh win64 gpl 9.1
+        env:
+          QUICKBUILD: ''
+      - name: Build ffmpeg
+        run: ./build.sh win64 gpl 9.1
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ffmpeg-win64-gpl-9.1
+          overwrite: true
+          path: artifacts/*
