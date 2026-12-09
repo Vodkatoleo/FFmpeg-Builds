@@ -6,7 +6,7 @@ on:
       - master
     paths:
       - '.github/workflows/build-win64-gpl-9.1.yml'
-      - 'scripts.d/**'
+      - 'scripts.d/50-ffnvcodec.sh'
   workflow_dispatch:
 
 env:
@@ -21,26 +21,22 @@ jobs:
         uses: actions/checkout@v7
       - name: Free Disk-Space
         run: ./util/free_disk_space.sh
-      - name: Install buildx
-        uses: docker/setup-buildx-action@v4
-        with:
-          buildkitd-config: .github/buildkit.toml
-          driver: docker
-      - name: Get download cache key
-        id: dl_cache
+      - name: Prepare win64-gpl-9.1 image with ffnvcodec n13.0.19.0
         run: |
-          echo "dltagname=$(./util/get_dl_cache_tag.sh)" >> $GITHUB_OUTPUT
-      - name: Cache
-        uses: actions/cache/restore@v6
-        with:
-          path: .cache/downloads
-          key: download-cache-${{ steps.dl_cache.outputs.dltagname }}
-          restore-keys: |
-            download-cache-
-      - name: Build Image
-        run: ./makeimage.sh win64 gpl 9.1
-        env:
-          QUICKBUILD: ''
+          set -xe
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}/win64-gpl-9.1:latest"
+          cat <<'EOF' > Dockerfile.ffnvcodec
+          FROM ghcr.io/ffmpeg-builds/ffmpeg-builds/win64-gpl-9.1:latest
+          RUN rm -rf "$FFBUILD_PREFIX/include/ffnvcodec" "$FFBUILD_PREFIX/lib/pkgconfig/ffnvcodec.pc" && \
+              git clone --depth=1 --branch n13.0.19.0 https://github.com/FFmpeg/nv-codec-headers.git /tmp/ffnvcodec && \
+              make -C /tmp/ffnvcodec PREFIX="$FFBUILD_PREFIX" install && \
+              rm -rf /tmp/ffnvcodec && \
+              VER="$(pkg-config --modversion ffnvcodec)" && \
+              echo "Installed ffnvcodec version: $VER" && \
+              test "$VER" = "13.0.19.0"
+          EOF
+          docker build -f Dockerfile.ffnvcodec -t "$IMAGE" .
+          rm -f Dockerfile.ffnvcodec
       - name: Build ffmpeg
         run: ./build.sh win64 gpl 9.1
       - name: Upload artifacts
